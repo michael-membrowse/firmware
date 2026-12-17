@@ -853,6 +853,11 @@ void setup()
     LOG_INFO("Build timestamp: %ld", BUILD_EPOCH);
 #endif
 
+    // Fork-only test: grows flash and RAM so the MemBrowse report has a change to show.
+    static volatile uint8_t membrowseTestBuffer[256];
+    membrowseTestBuffer[0] = 1;
+    LOG_INFO("MemBrowse test change, not for upstream: %u", (unsigned)membrowseTestBuffer[0]);
+
 #ifdef ARCH_ESP32
     esp32Setup();
 #endif
