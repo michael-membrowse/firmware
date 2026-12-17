@@ -1,0 +1,58 @@
+# Fork-only test scaffold, not for upstream.
+name: MemBrowse test onboard
+
+on:
+  push:
+    branches: [membrowse-test-base]
+
+permissions:
+  contents: read
+
+jobs:
+  onboard:
+    name: onboard-${{ matrix.board }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { board: heltec-v3, platform: esp32s3, app: app0 }
+          - { board: tbeam, platform: esp32, app: app }
+          - { board: tlora-c6, platform: esp32c6, app: app }
+          - { board: rak4631, platform: nrf52840, app: "" }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          submodules: recursive
+
+      - name: Write build script
+        env:
+          BOARD: ${{ matrix.board }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          cat > "$RUNNER_TEMP/build.sh" <<EOF
+          set -euo pipefail
+          docker run --rm --env GITHUB_ACTIONS --env PLATFORMIO_BUILD_DIR=/workspace/.pio/build \
+            --env MT_ENV=$BOARD --env MT_PLATFORM=$PLATFORM --env MT_TARGET=build \
+            -v "$GITHUB_WORKSPACE:/workspace" ghcr.io/meshtastic/gh-action-firmware:develop-$PLATFORM
+          sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE"
+          ls -l release
+          cp release/firmware-*.elf release/fw.elf
+          cp release/firmware-*.ld release/fw.ld
+          cp release/firmware-*.map release/fw.map
+          EOF
+
+      - uses: membrowse/membrowse-action/onboard-action@eaa0844881e1b4ae2ebce0568bbb1810e43eebcc # v1.5.1
+        with:
+          num_commits: 1
+          build_script: bash ${{ runner.temp }}/build.sh
+          target_name: ${{ matrix.board }}
+          elf: release/fw.elf
+          ld: release/fw.ld
+          map_file: release/fw.map
+          partition_table: ${{ matrix.app && format('.pio/build/{0}/partitions.bin', matrix.board) || '' }}
+          partition_name: ${{ matrix.app }}
+          skip_sections: .heap
+          api_key: ${{ secrets.MEMBROWSE_TEST_API_KEY }}
+          verbose: INFO

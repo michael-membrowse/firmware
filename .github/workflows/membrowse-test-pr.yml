@@ -1,0 +1,52 @@
+# Fork-only test scaffold, not for upstream.
+name: MemBrowse test PR
+
+on:
+  pull_request:
+    branches: [membrowse-test-base]
+
+permissions: read-all
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      long: ${{ steps.version.outputs.long }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        run: echo "long=$(./bin/buildinfo.py long)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { board: heltec-v3, platform: esp32s3 }
+          - { board: tbeam, platform: esp32 }
+          - { board: tlora-c6, platform: esp32c6 }
+          - { board: rak4631, platform: nrf52840 }
+    uses: ./.github/workflows/build_firmware.yml
+    with:
+      version: ${{ needs.version.outputs.long }}
+      pio_env: ${{ matrix.board }}
+      platform: ${{ matrix.platform }}
+    secrets:
+      MEMBROWSE_API_KEY: ${{ secrets.MEMBROWSE_TEST_API_KEY }}
+
+  comment:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: membrowse/membrowse-action/comment-action@eaa0844881e1b4ae2ebce0568bbb1810e43eebcc # v1.5.1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          api_key: ${{ secrets.MEMBROWSE_TEST_API_KEY }}
+          commit: ${{ github.event.pull_request.head.sha }}
+          verbose: INFO
